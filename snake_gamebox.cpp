@@ -460,7 +460,8 @@ int main() {
 
         // "how many snakes there are" is defined in exactly one place:
         vector<Snake> snakes = {
-            Snake(1, {{15, 10}, {14, 10}}, 'd', cur.headColor, cur.bodyColor)
+            Snake(1, {{15, 8}, {14, 8}}, 'd', cur.headColor, cur.bodyColor),
+            Snake(2, {{15, 16}, {14, 16}}, 'd', cur.headColor, cur.bodyColor)
         };
 
         Point food = generateFood(W, H, snakes, blocks);
@@ -469,6 +470,7 @@ int main() {
         int speed = 5, delay = 120 - (speed * 10);
         auto lastMove = chrono::steady_clock::now();
         int currentFoodIndex = rand() % cur.foodEmojis.size();
+        string loserMsg = "";
 
         // Main game loop
         while (!gameOver) {
@@ -495,10 +497,10 @@ int main() {
                 }
                 #endif
                 else {
-                    if ((k == 'w' || k == 'W') && snakes[0].dir != 's') snakes[0].dir = 'w';
-                    else if ((k == 's' || k == 'S') && snakes[0].dir != 'w') snakes[0].dir = 's';
-                    else if ((k == 'a' || k == 'A') && snakes[0].dir != 'd') snakes[0].dir = 'a';
-                    else if ((k == 'd' || k == 'D') && snakes[0].dir != 'a') snakes[0].dir = 'd';
+                    if ((k == 'w' || k == 'W') && snakes[1].dir != 's') snakes[1].dir = 'w';
+                    else if ((k == 's' || k == 'S') && snakes[1].dir != 'w') snakes[1].dir = 's';
+                    else if ((k == 'a' || k == 'A') && snakes[1].dir != 'd') snakes[1].dir = 'a';
+                    else if ((k == 'd' || k == 'D') && snakes[1].dir != 'a') snakes[1].dir = 'd';
                     else if (k == '+' || k == '=') { if (speed < 10) speed++; }
                     else if (k == '-') { if (speed > 1) speed--; }
                     else if (k == 'r' || k == 'R') rainbowMode = !rainbowMode;
@@ -564,23 +566,34 @@ int main() {
             }
 
             // Collision checks
+            vector<bool> lost(snakes.size(), false);
+            if (nextHeads.size() >= 2 && nextHeads[0].x == nextHeads[1].x && nextHeads[0].y == nextHeads[1].y) {
+                lost[0] = true;
+                lost[1] = true;
+            }
+
             for (size_t i = 0; i < snakes.size(); i++) {
                 Point h = nextHeads[i];
-                if (h.x <= 0 || h.x >= W - 1 || h.y <= 0 || h.y >= H - 1) { gameOver = true; break; }
-                if (hitBlock(blocks, h)) { gameOver = true; break; }
+                if (h.x <= 0 || h.x >= W - 1 || h.y <= 0 || h.y >= H - 1) lost[i] = true;
+                if (hitBlock(blocks, h)) lost[i] = true;
                 for (size_t j = 0; j < snakes.size(); j++) {
                     int checkLen = ateFood[j] ? (int)snakes[j].body.size() : (int)snakes[j].body.size() - 1;
                     for (int s = 0; s < checkLen; s++) {
                         if (snakes[j].body[s].x == h.x && snakes[j].body[s].y == h.y) {
-                            gameOver = true;
+                            lost[i] = true;
                             break;
                         }
                     }
-                    if (gameOver) break;
                 }
-                if (gameOver) break;
             }
-            if (gameOver) break;
+
+            if (lost[0] || (lost.size() > 1 && lost[1])) {
+                if (lost[0] && lost[1]) loserMsg = "BOTH PLAYERS LOST!";
+                else if (lost[0]) loserMsg = "PLAYER 1 LOST!";
+                else loserMsg = "PLAYER 2 LOST!";
+                gameOver = true;
+                break;
+            }
 
             // Move snakes
             for (size_t i = 0; i < snakes.size(); i++) {
@@ -635,19 +648,26 @@ int main() {
         }
 
         // Game over screen
-        Terminal::gotoXY(OX + W / 2 - 10, H / 2 + OY);
+        Terminal::gotoXY(OX + W / 2 - 12, H / 2 + OY);
         Terminal::setColor(12);
-        cout << "╔══════════════════╗";
-        Terminal::gotoXY(OX + W / 2 - 10, H / 2 + OY + 1);
-        cout << "║   GAME OVER!     ║";
-        Terminal::gotoXY(OX + W / 2 - 10, H / 2 + OY + 2);
-        cout << "╚══════════════════╝";
-        Terminal::gotoXY(OX + W / 2 - 10, H / 2 + OY + 4);
+        cout << "╔════════════════════════╗";
+        Terminal::gotoXY(OX + W / 2 - 12, H / 2 + OY + 1);
+        cout << "║   GAME OVER!           ║";
+        Terminal::gotoXY(OX + W / 2 - 12, H / 2 + OY + 2);
+        cout << "╚════════════════════════╝";
+        Terminal::gotoXY(OX + W / 2 - 12, H / 2 + OY + 3);
         Terminal::setColor(14);
-        cout << "Score: ";
+        cout << " " << loserMsg;
+        Terminal::gotoXY(OX + W / 2 - 12, H / 2 + OY + 5);
+        Terminal::setColor(14);
+        cout << "P1: ";
         Terminal::setColor(10);
         cout << snakes[0].score;
-        Terminal::gotoXY(OX + W / 2 - 10, H / 2 + OY + 6);
+        Terminal::setColor(14);
+        cout << " │ P2: ";
+        Terminal::setColor(10);
+        cout << (snakes.size() > 1 ? snakes[1].score : 0);
+        Terminal::gotoXY(OX + W / 2 - 12, H / 2 + OY + 7);
         Terminal::setColor(11);
         cout << "R = Restart  Q = Quit";
         Terminal::resetColor();
