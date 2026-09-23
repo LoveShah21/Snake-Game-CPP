@@ -390,6 +390,63 @@ void showScoreboard(int score, int speed, int highScore, const Theme &t, bool ra
     Terminal::resetColor();
 }
 
+// InputSource: Seam interface for keyboard input decoupling
+class InputSource {
+public:
+    virtual ~InputSource() {}
+    virtual bool hasInput() = 0;
+    virtual char readChar() = 0;
+};
+
+// ConsoleInput: Default production implementation delegating to Terminal
+class ConsoleInput : public InputSource {
+public:
+    bool hasInput() override {
+        return Terminal::kbhit();
+    }
+    char readChar() override {
+        return Terminal::getChar();
+    }
+};
+
+// Process directional and control input through the InputSource seam
+void processInput(InputSource &input, char &dir, int &speed, bool &rainbowMode,
+                  bool &paused, bool &playAgain, bool &gameOver) {
+    if (!input.hasInput()) return;
+    char k = input.readChar();
+    #ifdef _WIN32
+    if (k == -32 || k == 224) {
+        k = input.readChar();
+        if (k == 72 && dir != 's') dir = 'w';
+        else if (k == 80 && dir != 'w') dir = 's';
+        else if (k == 75 && dir != 'd') dir = 'a';
+        else if (k == 77 && dir != 'a') dir = 'd';
+    }
+    #else
+    if (k == 27) {
+        input.readChar();
+        k = input.readChar();
+        if (k == 'A' && dir != 's') dir = 'w';
+        else if (k == 'B' && dir != 'w') dir = 's';
+        else if (k == 'D' && dir != 'd') dir = 'a';
+        else if (k == 'C' && dir != 'a') dir = 'd';
+    }
+    #endif
+    else {
+        if ((k == 'w' || k == 'W') && dir != 's') dir = 'w';
+        else if ((k == 's' || k == 'S') && dir != 'w') dir = 's';
+        else if ((k == 'a' || k == 'A') && dir != 'd') dir = 'a';
+        else if ((k == 'd' || k == 'D') && dir != 'a') dir = 'd';
+        else if (k == '+' || k == '=') { if (speed < 10) speed++; }
+        else if (k == '-') { if (speed > 1) speed--; }
+        else if (k == 'r' || k == 'R') rainbowMode = !rainbowMode;
+        else if (k == 'p' || k == 'P') paused = true;
+        else if (k == 'c' || k == 'C') paused = false;
+        else if (k == 'q' || k == 'Q') { playAgain = false; gameOver = true; }
+    }
+}
+
+#ifndef UNIT_TEST
 // Main game loop
 int main() {
     // Initialize random seed and terminal
@@ -423,43 +480,14 @@ int main() {
         auto lastMove = chrono::steady_clock::now();
         int currentFoodIndex = rand() % cur.foodEmojis.size();
 
+        ConsoleInput consoleInput;
+
         // Main game loop
         while (!gameOver) {
             showScoreboard(score, speed, highScore, cur, rainbowMode);
 
-            if (Terminal::kbhit()) {
-                char k = Terminal::getChar();
-                #ifdef _WIN32
-                if (k == -32 || k == 224) {
-                    k = Terminal::getChar();
-                    if (k == 72 && dir != 's') dir = 'w';
-                    else if (k == 80 && dir != 'w') dir = 's';
-                    else if (k == 75 && dir != 'd') dir = 'a';
-                    else if (k == 77 && dir != 'a') dir = 'd';
-                }
-                #else
-                if (k == 27) {
-                    Terminal::getChar();
-                    k = Terminal::getChar();
-                    if (k == 'A' && dir != 's') dir = 'w';
-                    else if (k == 'B' && dir != 'w') dir = 's';
-                    else if (k == 'D' && dir != 'd') dir = 'a';
-                    else if (k == 'C' && dir != 'a') dir = 'd';
-                }
-                #endif
-                else {
-                    if ((k == 'w' || k == 'W') && dir != 's') dir = 'w';
-                    else if ((k == 's' || k == 'S') && dir != 'w') dir = 's';
-                    else if ((k == 'a' || k == 'A') && dir != 'd') dir = 'a';
-                    else if ((k == 'd' || k == 'D') && dir != 'a') dir = 'd';
-                    else if (k == '+' || k == '=') { if (speed < 10) speed++; }
-                    else if (k == '-') { if (speed > 1) speed--; }
-                    else if (k == 'r' || k == 'R') rainbowMode = !rainbowMode;
-                    else if (k == 'p' || k == 'P') paused = true;
-                    else if (k == 'c' || k == 'C') paused = false;
-                    else if (k == 'q' || k == 'Q') { playAgain = false; gameOver = true; break; }
-                }
-            }
+            processInput(consoleInput, dir, speed, rainbowMode, paused, playAgain, gameOver);
+            if (gameOver) break;
 
             delay = 120 - (speed * 10);
 
@@ -603,3 +631,4 @@ int main() {
     Terminal::resetColor();
     return 0;
 }
+#endif
